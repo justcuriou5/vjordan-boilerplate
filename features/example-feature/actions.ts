@@ -1,6 +1,5 @@
 "use server";
 
-import { auth } from "@clerk/nextjs/server";
 import { prisma } from "@/lib/prisma";
 import { createExampleSchema, type CreateExampleInput } from "./schema";
 
@@ -29,13 +28,8 @@ export async function createExample(
     return { success: false, error: parsed.error.issues[0]?.message ?? "Ungültige Eingabe" };
   }
 
-  const { userId } = await auth();
-  if (!userId) {
-    return { success: false, error: "Nicht angemeldet" };
-  }
-
   const record = await prisma.exampleRecord.create({
-    data: { clerkUserId: userId },
+    data: {},
   });
 
   return { success: true, data: { id: record.id } };

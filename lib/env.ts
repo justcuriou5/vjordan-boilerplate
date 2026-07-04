@@ -11,28 +11,25 @@ import { z } from "zod";
 const envSchema = z.object({
   DATABASE_URL: z.string().min(1),
 
-  NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY: z.string().min(1).optional(),
-  CLERK_SECRET_KEY: z.string().min(1).optional(),
-
   ANTHROPIC_API_KEY: z.string().min(1).optional(),
 
   UPSTASH_REDIS_REST_URL: z.string().url().optional(),
   UPSTASH_REDIS_REST_TOKEN: z.string().min(1).optional(),
 
-  BREVO_API_KEY: z.string().min(1).optional(),
-  BREVO_SENDER_EMAIL: z.string().email().optional(),
-  BREVO_SENDER_NAME: z.string().optional(),
+  // WhatsApp Cloud API (Meta Graph API)
+  WHATSAPP_ACCESS_TOKEN: z.string().min(1).optional(),
+  WHATSAPP_PHONE_NUMBER_ID: z.string().min(1).optional(),
+  WHATSAPP_APP_SECRET: z.string().min(1).optional(),
+  WHATSAPP_VERIFY_TOKEN: z.string().min(1).optional(),
+  WHATSAPP_GRAPH_API_VERSION: z.string().default("v21.0"),
 
   CRON_SECRET: z.string().min(1).optional(),
-
-  BASIC_AUTH_USER: z.string().optional(),
-  BASIC_AUTH_PASSWORD: z.string().optional(),
 
   NEXT_PUBLIC_APP_URL: z.string().url().default("http://localhost:3000"),
 });
 
 // Optional statt required für alle Nicht-DB-Variablen, weil beim
 // "alles drin, unbenutztes später raus"-Ansatz nicht jedes Projekt
-// jeden Layer nutzt. Wer Clerk aktiv nutzt, sollte das in seinem eigenen
-// Feature-Modul hart prüfen (siehe features/example-feature).
+// jeden Layer nutzt. Wer den WhatsApp-Webhook aktiv nutzt, sollte das in
+// seinem eigenen Feature-Modul hart prüfen (siehe features/wa-cs-agent).
 export const env = envSchema.parse(process.env);

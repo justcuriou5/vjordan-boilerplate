@@ -1,61 +1,43 @@
-import { clerkMiddleware, createRouteMatcher } from "@clerk/nextjs/server";
 import { NextResponse, type NextRequest } from "next/server";
+import { perIpRateLimit, safeLimit } from "@/lib/rate-limit";
 
 /**
  * Next 16 nennt middleware.ts → proxy.ts um (Konvention, kein optionales
- * Rename). Zwei Schichten hier drin:
+ * Rename).
  *
- * 1. Clerk-Auth für alles außer öffentlichen Routen.
- * 2. Optionaler Basic-Auth-Gate für Preview/Staging-Deployments —
- *    fail-closed: wenn BASIC_AUTH_* in einer Vercel-Preview-Umgebung
- *    fehlt, wird mit 503 blockiert statt versehentlich offen zu bleiben.
- *    Lokal (kein VERCEL_ENV) ohne Credentials: Pass-through.
+ * Kein Auth-Gate: es gibt keine Login-Oberfläche in diesem Projekt, Kunden
+ * schreiben ausschließlich über WhatsApp, Meta ruft den Webhook direkt an.
+ * Deshalb bewusst nur eine einzige, blunte Schicht hier: ein IP-basiertes
+ * Rate-Limit-Gate gegen groben Missbrauch/Scraping auf allen /api-Routen.
+ *
+ * Das eigentliche kostenrelevante Rate-Limit — pro WhatsApp-Telefonnummer,
+ * um zu verhindern dass eine einzelne Nummer den Anthropic-Kostendeckel
+ * sprengt — kann NICHT hier sitzen: die Telefonnummer steckt im JSON-Body
+ * des Webhook-Payloads, und der Request-Body lässt sich in Edge-Proxy und
+ * Route-Handler nicht zweimal lesen. Das passiert daher im Handler selbst
+ * (app/api/webhooks/whatsapp/route.ts), nachdem der Payload geparst ist.
+ *
+ * /api/cron/* ist ausgenommen: die Cron-Routen authentifizieren sich selbst
+ * über CRON_SECRET und werden von Vercel-Infrastruktur aufgerufen, nicht
+ * von potenziell missbräuchlichen Clients.
  */
+export default async function proxy(request: NextRequest) {
+  const { pathname } = request.nextUrl;
 
-const isPublicRoute = createRouteMatcher([
-  "/",
-  "/sign-in(.*)",
-  "/sign-up(.*)",
-  "/api/cron(.*)", // Cron-Routen validieren sich selbst über CRON_SECRET
-]);
-
-function checkBasicAuth(request: NextRequest): NextResponse | null {
-  const user = process.env.BASIC_AUTH_USER;
-  const pass = process.env.BASIC_AUTH_PASSWORD;
-  const isPreview = process.env.VERCEL_ENV && process.env.VERCEL_ENV !== "production";
-
-  if (!user || !pass) {
-    if (isPreview) {
-      // Fail-closed: Preview ohne konfigurierte Basic-Auth-Credentials
-      // soll NICHT offen erreichbar sein.
-      return new NextResponse("Basic Auth nicht konfiguriert", { status: 503 });
-    }
-    return null; // lokal ohne Credentials: durchlassen
+  if (!pathname.startsWith("/api") || pathname.startsWith("/api/cron")) {
+    return NextResponse.next();
   }
 
-  const authHeader = request.headers.get("authorization");
-  const expected = "Basic " + Buffer.from(`${user}:${pass}`).toString("base64");
+  const ip = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ?? "unknown";
 
-  if (authHeader === expected) return null;
+  const { success } = await safeLimit(perIpRateLimit, ip);
+  if (!success) {
+    return NextResponse.json({ error: "Rate limit exceeded" }, { status: 429 });
+  }
 
-  return new NextResponse("Auth required", {
-    status: 401,
-    headers: { "WWW-Authenticate": 'Basic realm="Secure Area"' },
-  });
+  return NextResponse.next();
 }
 
-export default clerkMiddleware(async (auth, request) => {
-  const basicAuthResponse = checkBasicAuth(request);
-  if (basicAuthResponse) return basicAuthResponse;
-
-  if (!isPublicRoute(request)) {
-    await auth.protect();
-  }
-});
-
 export const config = {
-  matcher: [
-    "/((?!_next|[^?]*\\.(?:html?|css|js(?!on)|jpe?g|webp|png|gif|svg|ttf|woff2?|ico|csv|docx?|xlsx?|zip|webmanifest)).*)",
-    "/(api|trpc)(.*)",
-  ],
+  matcher: ["/api/:path*"],
 };

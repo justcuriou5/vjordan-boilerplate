@@ -24,6 +24,21 @@ export const dailyGlobalCeiling = new Ratelimit({
 });
 
 /**
+ * Zusätzlich zum groben IP-Gate in proxy.ts: Rate-Limit pro WhatsApp-
+ * Telefonnummer, die eigentlich kostenrelevante Bremse. Meta-Webhook-
+ * Requests kommen alle von denselben paar Meta-IPs — ein IP-Limit allein
+ * würde entweder alle Kunden gemeinsam drosseln oder (bei großzügigem
+ * Limit) eine einzelne spammende Nummer nicht stoppen. Deshalb hier ein
+ * eigener Limiter, geschlüsselt auf die Absendernummer aus dem geparsten
+ * Payload — siehe features/wa-cs-agent/actions.ts.
+ */
+export const perPhoneNumberRateLimit = new Ratelimit({
+  redis,
+  limiter: Ratelimit.slidingWindow(5, "60 s"),
+  prefix: "ratelimit:phone",
+});
+
+/**
  * FAIL-OPEN, nicht fail-closed. Wichtiger Unterschied zu Auth (proxy.ts):
  * wenn Upstash mal einen Hänger hat (Free-Tier, kommt vor), soll die App
  * einfach OHNE Rate-Limit weiterlaufen — nicht mit 500 crashen. Ein

@@ -41,14 +41,21 @@ Lies zuerst den PROJEKT-BRIEF unten, dann:
 
 ## PROJEKT-BRIEF
 
-*[Wird aus dem Planning-Chat hier eingefügt, bevor Claude Code startet.]*
+## PROJEKT-BRIEF
 
-- **Ziel / Problem:**
-- **Kern-Datenmodell:**
-- **Genutzte Layer** (Clerk? Brevo? KI? Cron?):
-- **Was explizit NICHT gebraucht wird:**
-- **Deploy-Ziel** (Domain, Vercel-Projektname):
-- **Bekannte Risiken / offene Fragen:**
+- **Ziel / Problem:** Interner Test der vjordan-boilerplate anhand einer realistischen Spec: WhatsApp-KI-Support-Agent für einen E-Commerce-Shop (Bestellstatus, Produktfragen, Rückgaben/Reklamationen, 24/7-Erreichbarkeit). Kein echter Kunde, kein Upwork-Proposal — reiner Architektur- und Belastbarkeitstest.
+- **Kern-Datenmodell:** 
+  - Conversation (customerPhone, channel, status: open/handed_off/closed)
+  - Message (conversationId, role: user/assistant, content, whatsappMessageId, timestamp)
+  - OrderLookup-Stub (orderId, customerPhone, status, items) — Mock-Daten, kein echtes Shop-Backend
+  - KnowledgeChunk (für RAG: Rückgabe-Policy, FAQ, Versandzeiten)
+- **Genutzte Layer:** Anthropic API (Claude, Structured Outputs für Intent-Klassifikation), Prisma/MongoDB (Conversation-Historie), Upstash Redis (Rate-Limit pro Telefonnummer). Kein Clerk (kein Nutzer-Login — Kunden schreiben nur über WhatsApp). Kein Brevo. Cron optional für Handoff-Timeout (z.B. "seit 24h keine Antwort → Ticket schließen").
+- **Was explizit NICHT gebraucht wird:** Clerk/Auth komplett raus, Brevo komplett raus, keine UI/Dashboard-Routen (in dieser Phase nur Webhook + Worker-Logik, kein Frontend).
+- **Deploy-Ziel:** lokal/Vercel-Preview reicht für den Test, keine eigene Domain nötig. Projektname intern: `wa-cs-agent`.
+- **Bekannte Risiken / offene Fragen:** 
+  - WhatsApp Business API Sandbox/Test-Nummer noch nicht eingerichtet — Claude Code soll die Integration gegen die offizielle WhatsApp Cloud API bauen, aber mit einem lokalen Mock-Webhook testbar machen, falls keine Sandbox verfügbar ist.
+  - RAG-Pipeline (pgvector) ist im Boilerplate noch nicht vorgesehen (Boilerplate nutzt MongoDB) — Claude Code soll entscheiden: einfache Keyword/Embedding-Suche direkt in MongoDB (z.B. via Atlas Vector Search) statt Supabase/pgvector einführen, um den Stack nicht unnötig zu erweitern.
+  - Ziel ist NICHT Produktionsreife, sondern ehrliches Stresstesten der Boilerplate-Architektur.
 
 ---
 

@@ -7,11 +7,60 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
-/// Beispiel-Modell — pro Projekt ersetzen. Struktur (String-ID als @id,
-/// @map("_id")) ist die MongoDB-Konvention, die Prisma erwartet.
+/// Beispiel-Modell — Muster für String-ID als @id, @map("_id"), das die
+/// MongoDB-Konvention ist, die Prisma erwartet. Bleibt als Referenz für
+/// features/example-feature stehen.
 model ExampleRecord {
   id        String   @id @default(auto()) @map("_id") @db.ObjectId
-  clerkUserId String?
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
+}
+
+/// Eine WhatsApp-Konversation pro Kundentelefonnummer. status steuert, ob
+/// der Bot antwortet (open), an einen Menschen übergeben wurde
+/// (handed_off) oder abgeschlossen ist (closed) — Werte werden über Zod
+/// in features/wa-cs-agent/schema.ts validiert, nicht über ein Prisma-Enum
+/// (einfacher auf MongoDB, konsistent mit dem Rest des Boilerplates).
+model Conversation {
+  id            String    @id @default(auto()) @map("_id") @db.ObjectId
+  customerPhone String    @unique
+  channel       String    @default("whatsapp")
+  status        String    @default("open")
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+  messages      Message[]
+}
+
+model Message {
+  id                String       @id @default(auto()) @map("_id") @db.ObjectId
+  conversationId    String       @db.ObjectId
+  conversation      Conversation @relation(fields: [conversationId], references: [id])
+  role              String
+  content           String
+  /// Eindeutige ID von WhatsApp — Grundlage für Idempotenz: Meta liefert
+  /// Webhook-Events mindestens einmal, nicht genau einmal (gleiches Prinzip
+  /// wie bei den Cron-Routen), doppelte Zustellung wird darüber erkannt.
+  whatsappMessageId String?      @unique
+  intent            String?
+  timestamp         DateTime     @default(now())
+}
+
+/// Mock-Bestelldaten — kein echtes Shop-Backend angebunden, siehe PROJEKT-BRIEF.
+model OrderLookup {
+  id            String   @id @default(auto()) @map("_id") @db.ObjectId
+  orderId       String   @unique
+  customerPhone String
+  status        String
+  items         Json
+  createdAt     DateTime @default(now())
+}
+
+/// Wissensbasis für die Text-Suche (Rückgabe-Policy, FAQ, Versandzeiten).
+/// Bewusst kein Vector-Index/Embedding-Feld: Entscheidung laut PROJEKT-BRIEF
+/// gegen Atlas Vector Search, siehe features/wa-cs-agent/knowledge.ts.
+model KnowledgeChunk {
+  id        String   @id @default(auto()) @map("_id") @db.ObjectId
+  topic     String
+  content   String
+  createdAt DateTime @default(now())
 }
