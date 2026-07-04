@@ -59,12 +59,60 @@ Lies zuerst den PROJEKT-BRIEF unten, dann:
 
 ---
 
+## Stand (05.07.2026)
+
+Branch: **`wa-cs-agent`** (nicht `main` — `main` bleibt das saubere,
+wiederverwendbare Template ohne projekt-spezifischen Code).
+
+**Fertig:**
+- Cleanup: Clerk + Brevo komplett raus, `proxy.ts` auf reines IP-Rate-
+  Limit-Gate reduziert (kein Auth-Gate, siehe PROJEKT-BRIEF).
+- `npm install` → `.env.local` (Platzhalter-Werte) → `npx prisma generate`
+  → `npm run typecheck` → `npm run build` → `npm run lint` — alle grün.
+- Feature unter `features/wa-cs-agent/`: Prisma-Modelle (Conversation,
+  Message, OrderLookup, KnowledgeChunk), WhatsApp-Cloud-API-Webhook mit
+  HMAC-Signaturprüfung (`app/api/webhooks/whatsapp/route.ts`),
+  Intent-Klassifikation via Anthropic Tool-Use (order_status /
+  product_question / return_request / handoff_needed), Antwort-
+  Generierung + Versand, lokaler Mock-Modus
+  (`app/api/webhooks/whatsapp/mock/route.ts` + `npm run mock:message`).
+- Playwright-E2E-Test (`tests/e2e/whatsapp-webhook.spec.ts`) gegen den
+  echten Webhook-Handler (berechnet die HMAC-Signatur selbst, kein
+  separater Mock-Test nötig). Läuft aktuell bis zur MongoDB-Verbindung
+  und scheitert dort nur am Platzhalter-`DATABASE_URL` — erwartet, siehe
+  unten.
+- Entscheidung RAG: **Text-/Keyword-Suche** gegen `KnowledgeChunk` statt
+  Atlas Vector Search — kein bestätigter Vector-Search-Index/Cluster-Tier
+  vorhanden, Text-Suche läuft ohne zusätzliches Atlas-Setup (siehe
+  `features/wa-cs-agent/knowledge.ts`).
+- Entscheidung WhatsApp: kein echter Sandbox-Zugang vorhanden — echter
+  Cloud-API-Handler-Code gebaut, aber nur über Mock-Modus getestet.
+
+**Noch offen — Reihenfolge für morgen:**
+1. Echte Werte in `.env.local` eintragen (Platzhalter aktuell drin):
+   - `DATABASE_URL` — echter MongoDB Atlas Connection String (M0 reicht,
+     kein Vector-Search-Tier nötig für die aktuelle Text-Suche-Variante).
+   - `ANTHROPIC_API_KEY` — echter Key.
+   - `UPSTASH_REDIS_REST_URL` / `UPSTASH_REDIS_REST_TOKEN` — echte
+     Upstash-Redis-Instanz (Free-Tier reicht).
+   - `WHATSAPP_*` können vorerst Platzhalter bleiben (Mock-Modus deckt
+     den Flow ab; nur für echten Meta-Sandbox-Test später nötig).
+2. `npx prisma db push` (Collections/Indizes anlegen).
+3. `npm run db:seed` (Beispiel-Bestellungen + Wissensbasis).
+4. `npm run dev`, dann `npm run mock:message "+491701234567" "Wo ist meine Bestellung 12345?"`
+   zum manuellen Durchspielen.
+5. `npm run test:e2e` — sollte jetzt vollständig durchlaufen (Signatur,
+   Intent-Klassifikation, Antwort, DB-Persistenz).
+
+---
+
 ## Stack
 
 Next.js (App Router) · TypeScript · Server Actions + Zod · Prisma auf
-MongoDB Atlas · Clerk · Anthropic API (Sonnet/Haiku, Structured Outputs
-über Tool-Use) · Upstash Redis (Rate-Limit) · Brevo (Mail) · Vercel Cron ·
-Tailwind + shadcn/Radix · Playwright · Vercel + Cloudflare-DNS.
+MongoDB Atlas · Anthropic API (Sonnet/Haiku, Structured Outputs über
+Tool-Use) · Upstash Redis (Rate-Limit) · Vercel Cron · Tailwind +
+shadcn/Radix · Playwright · Vercel + Cloudflare-DNS.
+Kein Clerk, kein Brevo (siehe "Stand" oben — für dieses Projekt entfernt).
 
 Details und Begründung pro Layer: siehe `apps.vjordan.dev` Tech-Stack-Doku.
 
