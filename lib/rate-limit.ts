@@ -24,12 +24,37 @@ export const dailyGlobalCeiling = new Ratelimit({
 });
 
 /**
- * Beispiel-Nutzung in einer Route/Server Action:
+ * FAIL-OPEN, nicht fail-closed. Wichtiger Unterschied zu Auth (proxy.ts):
+ * wenn Upstash mal einen Hänger hat (Free-Tier, kommt vor), soll die App
+ * einfach OHNE Rate-Limit weiterlaufen — nicht mit 500 crashen. Ein
+ * kurzzeitig fehlendes Rate-Limit kostet im schlimmsten Fall etwas Geld
+ * (das Anthropic-Ausgabenlimit fängt das als zweite Schicht ohnehin ab).
+ * Ein crashender Request wegen eines Redis-Hängers kostet dir dagegen die
+ * ganze App für alle Nutzer gleichzeitig — das ist der schlechtere Trade.
+ *
+ * Direkt `perIpRateLimit.limit(...)` aufzurufen ohne diesen Wrapper ist
+ * daher ein Bug, kein Stil-Detail — bitte immer über `safeLimit` gehen.
+ */
+export async function safeLimit(
+  limiter: Ratelimit,
+  identifier: string
+): Promise<{ success: boolean; failedOpen: boolean }> {
+  try {
+    const { success } = await limiter.limit(identifier);
+    return { success, failedOpen: false };
+  } catch (error) {
+    console.error("[rate-limit] Upstash nicht erreichbar, fail-open:", error);
+    return { success: true, failedOpen: true };
+  }
+}
+
+/**
+ * Beispiel-Nutzung in einer Route/Server Action/proxy.ts:
  *
  *   const ip = headers().get("x-forwarded-for") ?? "unknown";
- *   const { success } = await perIpRateLimit.limit(ip);
+ *   const { success } = await safeLimit(perIpRateLimit, ip);
  *   if (!success) return Response.json({ error: "Rate limit" }, { status: 429 });
  *
- *   const { success: globalOk } = await dailyGlobalCeiling.limit("global");
+ *   const { success: globalOk } = await safeLimit(dailyGlobalCeiling, "global");
  *   if (!globalOk) return Response.json({ error: "Tageslimit erreicht" }, { status: 429 });
  */
